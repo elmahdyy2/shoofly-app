@@ -1,0 +1,580 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+
+export type Language = 'ar' | 'en';
+
+// Translation data
+const translationsAr: Record<string, unknown> = {
+  common: {
+    appName: "شوفلي",
+    tagline: "منصة الوساطة الذكية",
+    loading: "جاري التحميل...",
+    save: "حفظ",
+    cancel: "إلغاء",
+    confirm: "تأكيد",
+    delete: "حذف",
+    edit: "تعديل",
+    add: "إضافة",
+    search: "بحث",
+    filter: "تصفية",
+    all: "الكل",
+    yes: "نعم",
+    no: "لا",
+    success: "تم بنجاح",
+    error: "حدث خطأ",
+    warning: "تحذير",
+    info: "معلومات",
+    close: "إغلاق",
+    back: "رجوع",
+    next: "التالي",
+    previous: "السابق",
+    submit: "إرسال",
+    accept: "قبول",
+    reject: "رفض",
+    approve: "موافقة",
+    pending: "قيد الانتظار",
+    completed: "مكتمل",
+    active: "نشط",
+    inactive: "غير نشط",
+    status: "الحالة",
+    date: "التاريخ",
+    time: "الوقت",
+    price: "السعر",
+    total: "الإجمالي",
+    amount: "المبلغ",
+    currency: "جنيه",
+    noData: "لا توجد بيانات",
+    viewAll: "عرض الكل",
+    viewDetails: "عرض التفاصيل",
+    viewMore: "المزيد",
+    showLess: "عرض أقل",
+    notifications: "الإشعارات",
+    settings: "الإعدادات",
+    profile: "الملف الشخصي",
+    logout: "تسجيل الخروج",
+    language: "اللغة",
+    arabic: "العربية",
+    english: "English",
+    dashboard: "لوحة التحكم",
+    transactions: "المعاملات",
+    next: "خطوة"
+  },
+  auth: {
+    signIn: "تسجيل الدخول",
+    signUp: "إنشاء حساب",
+    signOut: "تسجيل الخروج",
+    email: "البريد الإلكتروني",
+    password: "كلمة المرور",
+    confirmPassword: "تأكيد كلمة المرور",
+    fullName: "الاسم الكامل",
+    phone: "رقم الهاتف",
+    forgotPassword: "نسيت كلمة المرور؟",
+    rememberMe: "تذكرني",
+    noAccount: "ليس لديك حساب؟",
+    hasAccount: "لديك حساب بالفعل؟",
+    createAccount: "إنشاء حساب جديد",
+    loginSuccess: "تم تسجيل الدخول بنجاح",
+    registerSuccess: "تم إنشاء الحساب بنجاح",
+    loginError: "فشل تسجيل الدخول",
+    registerError: "فشل إنشاء الحساب",
+    invalidCredentials: "بيانات الدخول غير صحيحة",
+    passwordMismatch: "كلمات المرور غير متطابقة",
+    imClient: "أنا عميل",
+    imVendor: "أنا تاجر",
+    imAdmin: "أنا مدير",
+    demoAccounts: "حسابات تجريبية",
+    clickToAutoFill: "انقر للملء التلقائي"
+  },
+  landing: {
+    heroTitle: "تواصل مع التجار المحليين",
+    heroTitleHighlight: "بسهولة",
+    heroSubtitle: "شوفلي تربط بين العملاء الذين يبحثون عن منجات والتجار المحليين الجاهزين للتوصيل. معاملات مجهولة، آمنة، وفعالة.",
+    startAsClient: "أنا عميل",
+    startAsVendor: "أنا تاجر",
+    featuresTitle: "المميزات",
+    forClients: "للعملاء",
+    forClientsDesc: "اطلب أي منتج واحصل على عروض تنافسية من تجار موثقين",
+    forVendors: "للتجار",
+    forVendorsDesc: "احصل على طلبات مستهدفة وطور تجارتك مع عملاء مؤهلين",
+    forPlatform: "للمنصة",
+    forPlatformDesc: "تحكم ورؤية كاملة على جميع المعاملات",
+    howItWorks: "كيف تعمل المنصة",
+    step1Title: "الطلب",
+    step1Desc: "العميل يرفع صورة ويختار الفئة",
+    step2Title: "المطابقة",
+    step2Desc: "المدير يرسل للتجار القريبين",
+    step3Title: "التقديم",
+    step3Desc: "التجار يقدمون عروض تنافسية",
+    step4Title: "التوصيل",
+    step4Desc: "دفع آمن وتأكيد بالكيو آر",
+    uploadImages: "رفع صور المنتج",
+    compareOffers: "مقارنة عروض التجار",
+    securePayment: "دفع آمن بالضمان",
+    qrDelivery: "تأكيد التوصيل بالكيو آر",
+    geoFenced: "مطابقة جغرافية ذكية",
+    categorySpecialization: "تخصص في الفئات",
+    walletPayouts: "تحويلات مباشرة للمحفظة",
+    buildReputation: "بناء سمعة تجارتك",
+    requestCuration: "مراجعة الطلبات",
+    dynamicMarkup: "هامش ربح ديناميكي",
+    escrowManagement: "إدارة الضمان",
+    analytics: "تحليلات شاملة"
+  },
+  client: {
+    dashboard: "لوحة التحكم",
+    myRequests: "طلباتي",
+    transactions: "المعاملات",
+    wallet: "المحفظة",
+    newRequest: "طلب جديد",
+    createRequest: "إنشاء طلب جديد",
+    requestTitle: "عنوان الطلب",
+    requestDescription: "وصف الطلب",
+    selectCategory: "اختر الفئة",
+    uploadImage: "رابط صورة المنتج",
+    uploadImagePlaceholder: "https://example.com/image.jpg",
+    locationCaptured: "تم تحديد الموقع",
+    locationNotCaptured: "لم يتم تحديد الموقع",
+    submitRequest: "إرسال الطلب",
+    requestSubmitted: "تم إرسال الطلب بنجاح",
+    noRequests: "لا توجد طلبات حتى الآن",
+    startFirstRequest: "ابدأ بإنشاء طلبك الأول",
+    totalRequests: "إجمالي الطلبات",
+    pendingRequests: "قيد الانتظار",
+    activeRequests: "نشطة",
+    completedRequests: "مكتملة",
+    quickActions: "إجراءات سريعة",
+    recentRequests: "الطلبات الأخيرة",
+    availableOffers: "العروض المتاحة",
+    acceptAndPay: "قبول والدفع",
+    confirmDelivery: "تأكيد التوصيل",
+    deliveryConfirmed: "تم تأكيد التوصيل",
+    paymentProcessed: "تمت عملية الدفع",
+    scanQRCode: "امسح كود التوصيل",
+    orderInDelivery: "الطلب في التوصيل",
+    orderCompleted: "تم الطلب بنجاح"
+  },
+  vendor: {
+    dashboard: "لوحة التحكم",
+    browseRequests: "تصفح الطلبات",
+    myBids: "عروضي",
+    earnings: "الأرباح",
+    wallet: "المحفظة",
+    availableRequests: "الطلبات المتاحة",
+    submitBid: "تقديم عرض",
+    yourPrice: "سعرك",
+    clientPrice: "سعر العميل",
+    platformFee: "عمولة المنصة",
+    feeNote: "عمولة المنصة (5%) ستضاف لسعر العميل",
+    bidSubmitted: "تم تقديم العرض بنجاح",
+    noBids: "لا توجد عروض حتى الآن",
+    browseToBid: "تصفح الطلبات المتاحة لتقديم عرضك الأول",
+    bidsSent: "العروض المرسلة",
+    ordersWon: "الطلبات المكتسبة",
+    totalEarnings: "إجمالي الأرباح",
+    shopInfo: "معلومات المتجر",
+    vendorRating: "تقييم التاجر",
+    reviews: "تقييمات",
+    shopDescription: "وصف المتجر",
+    yourProductImage: "صورة منتجك",
+    describeProduct: "وصف المنتج",
+    enterPrice: "أدخل السعر",
+    submitYourBid: "قدم عرضك",
+    requestNearYou: "طلب قريب منك",
+    radiusAway: "كم بعيداً"
+  },
+  admin: {
+    dashboard: "لوحة التحكم",
+    allRequests: "جميع الطلبات",
+    allBids: "جميع العروض",
+    users: "المستخدمين",
+    categories: "الفئات",
+    analytics: "التحليلات",
+    platformStats: "إحصائيات المنصة",
+    totalClients: "إجمالي العملاء",
+    totalVendors: "إجمالي التجار",
+    totalRequests: "إجمالي الطلبات",
+    totalRevenue: "إجمالي الإيرادات",
+    requestStatusOverview: "نظرة عامة على حالة الطلبات",
+    pendingReview: "قيد المراجعة",
+    openForBidding: "مفتوح للعروض",
+    inDelivery: "في التوصيل",
+    completed: "مكتمل",
+    approveAndDispatch: "موافقة وإرسال",
+    reviewBids: "مراجعة العروض",
+    selectBidsToForward: "اختر العروض لإرسالها للعميل",
+    adjustMarkup: "تعديل الهامش",
+    forwardSelected: "إرسال المحدد",
+    offersForwarded: "تم إرسال العروض للعميل",
+    vendorsNotified: "تاجر تم إعلامهم",
+    manageRequests: "إدارة الطلبات",
+    manageUsers: "إدارة المستخدمين",
+    manageCategories: "إدارة الفئات",
+    addCategory: "إضافة فئة",
+    categoryCreated: "تم إنشاء الفئة",
+    categoryName: "اسم الفئة",
+    categoryDescription: "وصف الفئة",
+    activeUsers: "مستخدمين نشطين",
+    inactiveUsers: "مستخدمين غير نشطين",
+    quickActions: "إجراءات سريعة"
+  },
+  request: {
+    status: {
+      PENDING_ADMIN_REVISION: "قيد المراجعة",
+      OPEN_FOR_BIDDING: "مفتوح للعروض",
+      BIDS_RECEIVED: "تم استلام العروض",
+      OFFERS_FORWARDED: "تم إرسال العروض",
+      ORDER_PAID_PENDING_DELIVERY: "في التوصيل",
+      CLOSED_SUCCESS: "مكتمل بنجاح",
+      CLOSED_CANCELLED: "ملغي",
+      REJECTED: "مرفوض"
+    }
+  },
+  bid: {
+    status: {
+      PENDING: "قيد الانتظار",
+      SELECTED: "محدد",
+      REJECTED: "مرفوض",
+      ACCEPTED_BY_CLIENT: "مقبول",
+      WITHDRAWN: "مسحوب"
+    }
+  },
+  transaction: {
+    title: "سجل المعاملات",
+    noTransactions: "لا توجد معاملات حتى الآن",
+    type: {
+      ESCROW_DEPOSIT: "إيداع ضمان",
+      VENDOR_PAYOUT: "تحويل للتاجر",
+      ADMIN_COMMISSION: "عمولة المنصة",
+      WITHDRAWAL: "سحب",
+      REFUND: "استرداد"
+    }
+  },
+  notifications: {
+    title: "الإشعارات",
+    markAllRead: "تحديد الكل كمقروء",
+    noNotifications: "لا توجد إشعارات",
+    types: {
+      NEW_REQUEST: "طلب جديد",
+      NEW_BID: "عرض جديد",
+      OFFERS_RECEIVED: "عروض مستلمة",
+      BID_ACCEPTED: "عرض مقبول",
+      PAYMENT_UPDATE: "تحديث الدفع",
+      DELIVERY_COMPLETE: "توصيل مكتمل",
+      ADMIN_BROADCAST: "إشعار من الإدارة"
+    }
+  }
+};
+
+const translationsEn: Record<string, unknown> = {
+  common: {
+    appName: "Shoofly",
+    tagline: "Smart Brokerage Platform",
+    loading: "Loading...",
+    save: "Save",
+    cancel: "Cancel",
+    confirm: "Confirm",
+    delete: "Delete",
+    edit: "Edit",
+    add: "Add",
+    search: "Search",
+    filter: "Filter",
+    all: "All",
+    yes: "Yes",
+    no: "No",
+    success: "Success",
+    error: "Error",
+    warning: "Warning",
+    info: "Info",
+    close: "Close",
+    back: "Back",
+    next: "Next",
+    previous: "Previous",
+    submit: "Submit",
+    accept: "Accept",
+    reject: "Reject",
+    approve: "Approve",
+    pending: "Pending",
+    completed: "Completed",
+    active: "Active",
+    inactive: "Inactive",
+    status: "Status",
+    date: "Date",
+    time: "Time",
+    price: "Price",
+    total: "Total",
+    amount: "Amount",
+    currency: "EGP",
+    noData: "No data available",
+    viewAll: "View All",
+    viewDetails: "View Details",
+    viewMore: "View More",
+    showLess: "Show Less",
+    notifications: "Notifications",
+    settings: "Settings",
+    profile: "Profile",
+    logout: "Logout",
+    language: "Language",
+    arabic: "العربية",
+    english: "English",
+    dashboard: "Dashboard",
+    transactions: "Transactions",
+    next: "Step"
+  },
+  auth: {
+    signIn: "Sign In",
+    signUp: "Sign Up",
+    signOut: "Sign Out",
+    email: "Email",
+    password: "Password",
+    confirmPassword: "Confirm Password",
+    fullName: "Full Name",
+    phone: "Phone Number",
+    forgotPassword: "Forgot Password?",
+    rememberMe: "Remember Me",
+    noAccount: "Don't have an account?",
+    hasAccount: "Already have an account?",
+    createAccount: "Create Account",
+    loginSuccess: "Logged in successfully",
+    registerSuccess: "Account created successfully",
+    loginError: "Login failed",
+    registerError: "Registration failed",
+    invalidCredentials: "Invalid credentials",
+    passwordMismatch: "Passwords do not match",
+    imClient: "I'm a Client",
+    imVendor: "I'm a Vendor",
+    imAdmin: "I'm an Admin",
+    demoAccounts: "Demo Accounts",
+    clickToAutoFill: "Click to auto-fill"
+  },
+  landing: {
+    heroTitle: "Connect with Local",
+    heroTitleHighlight: "Vendors",
+    heroSubtitle: "Shoofly bridges the gap between clients seeking products and local vendors ready to deliver. Anonymous, secure, and efficient transactions.",
+    startAsClient: "I'm a Client",
+    startAsVendor: "I'm a Vendor",
+    featuresTitle: "Features",
+    forClients: "For Clients",
+    forClientsDesc: "Request any product and receive competitive bids from verified vendors",
+    forVendors: "For Vendors",
+    forVendorsDesc: "Receive targeted requests and grow your business with qualified leads",
+    forPlatform: "For Platform",
+    forPlatformDesc: "Complete control and visibility over all transactions",
+    howItWorks: "How It Works",
+    step1Title: "Request",
+    step1Desc: "Client uploads image and selects category",
+    step2Title: "Match",
+    step2Desc: "Admin dispatches to nearby vendors",
+    step3Title: "Bid",
+    step3Desc: "Vendors submit competitive offers",
+    step4Title: "Deliver",
+    step4Desc: "Secure payment and QR confirmation",
+    uploadImages: "Upload product images",
+    compareOffers: "Compare vendor offers",
+    securePayment: "Secure escrow payment",
+    qrDelivery: "QR-based delivery confirmation",
+    geoFenced: "Geo-fenced request matching",
+    categorySpecialization: "Category specialization",
+    walletPayouts: "Direct wallet payouts",
+    buildReputation: "Build your reputation",
+    requestCuration: "Request curation",
+    dynamicMarkup: "Dynamic markup",
+    escrowManagement: "Escrow management",
+    analytics: "Comprehensive analytics"
+  },
+  client: {
+    dashboard: "Dashboard",
+    myRequests: "My Requests",
+    transactions: "Transactions",
+    wallet: "Wallet",
+    newRequest: "New Request",
+    createRequest: "Create New Request",
+    requestTitle: "Request Title",
+    requestDescription: "Request Description",
+    selectCategory: "Select Category",
+    uploadImage: "Product Image URL",
+    uploadImagePlaceholder: "https://example.com/image.jpg",
+    locationCaptured: "Location captured",
+    locationNotCaptured: "Location not captured",
+    submitRequest: "Submit Request",
+    requestSubmitted: "Request submitted successfully",
+    noRequests: "No requests yet",
+    startFirstRequest: "Start by creating your first product request",
+    totalRequests: "Total Requests",
+    pendingRequests: "Pending",
+    activeRequests: "Active",
+    completedRequests: "Completed",
+    quickActions: "Quick Actions",
+    recentRequests: "Recent Requests",
+    availableOffers: "Available Offers",
+    acceptAndPay: "Accept & Pay",
+    confirmDelivery: "Confirm Delivery",
+    deliveryConfirmed: "Delivery confirmed successfully",
+    paymentProcessed: "Payment processed successfully",
+    scanQRCode: "Scan delivery QR code",
+    orderInDelivery: "Order in delivery",
+    orderCompleted: "Order completed"
+  },
+  vendor: {
+    dashboard: "Dashboard",
+    browseRequests: "Browse Requests",
+    myBids: "My Bids",
+    earnings: "Earnings",
+    wallet: "Wallet",
+    availableRequests: "Available Requests",
+    submitBid: "Submit Bid",
+    yourPrice: "Your Price",
+    clientPrice: "Client Price",
+    platformFee: "Platform Fee",
+    feeNote: "Platform fee (5%) will be added to client price",
+    bidSubmitted: "Bid submitted successfully",
+    noBids: "No bids yet",
+    browseToBid: "Browse available requests to submit your first bid",
+    bidsSent: "Bids Sent",
+    ordersWon: "Orders Won",
+    totalEarnings: "Total Earnings",
+    shopInfo: "Shop Information",
+    vendorRating: "Vendor Rating",
+    reviews: "reviews",
+    shopDescription: "Shop Description",
+    yourProductImage: "Your Product Image",
+    describeProduct: "Describe your product",
+    enterPrice: "Enter your price",
+    submitYourBid: "Submit Your Bid",
+    requestNearYou: "Request near you",
+    radiusAway: "km away"
+  },
+  admin: {
+    dashboard: "Dashboard",
+    allRequests: "All Requests",
+    allBids: "All Bids",
+    users: "Users",
+    categories: "Categories",
+    analytics: "Analytics",
+    platformStats: "Platform Statistics",
+    totalClients: "Total Clients",
+    totalVendors: "Total Vendors",
+    totalRequests: "Total Requests",
+    totalRevenue: "Total Revenue",
+    requestStatusOverview: "Request Status Overview",
+    pendingReview: "Pending Review",
+    openForBidding: "Open for Bidding",
+    inDelivery: "In Delivery",
+    completed: "Completed",
+    approveAndDispatch: "Approve & Dispatch",
+    reviewBids: "Review Bids",
+    selectBidsToForward: "Select bids to forward to client",
+    adjustMarkup: "Adjust Markup",
+    forwardSelected: "Forward Selected",
+    offersForwarded: "Offers forwarded to client",
+    vendorsNotified: "vendors notified",
+    manageRequests: "Manage Requests",
+    manageUsers: "Manage Users",
+    manageCategories: "Manage Categories",
+    addCategory: "Add Category",
+    categoryCreated: "Category created",
+    categoryName: "Category Name",
+    categoryDescription: "Category Description",
+    activeUsers: "Active Users",
+    inactiveUsers: "Inactive Users",
+    quickActions: "Quick Actions"
+  },
+  request: {
+    status: {
+      PENDING_ADMIN_REVISION: "Pending Review",
+      OPEN_FOR_BIDDING: "Open for Bidding",
+      BIDS_RECEIVED: "Bids Received",
+      OFFERS_FORWARDED: "Offers Forwarded",
+      ORDER_PAID_PENDING_DELIVERY: "In Delivery",
+      CLOSED_SUCCESS: "Completed",
+      CLOSED_CANCELLED: "Cancelled",
+      REJECTED: "Rejected"
+    }
+  },
+  bid: {
+    status: {
+      PENDING: "Pending",
+      SELECTED: "Selected",
+      REJECTED: "Rejected",
+      ACCEPTED_BY_CLIENT: "Accepted",
+      WITHDRAWN: "Withdrawn"
+    }
+  },
+  transaction: {
+    title: "Transaction History",
+    noTransactions: "No transactions yet",
+    type: {
+      ESCROW_DEPOSIT: "Escrow Deposit",
+      VENDOR_PAYOUT: "Vendor Payout",
+      ADMIN_COMMISSION: "Admin Commission",
+      WITHDRAWAL: "Withdrawal",
+      REFUND: "Refund"
+    }
+  },
+  notifications: {
+    title: "Notifications",
+    markAllRead: "Mark All Read",
+    noNotifications: "No notifications",
+    types: {
+      NEW_REQUEST: "New Request",
+      NEW_BID: "New Bid",
+      OFFERS_RECEIVED: "Offers Received",
+      BID_ACCEPTED: "Bid Accepted",
+      PAYMENT_UPDATE: "Payment Update",
+      DELIVERY_COMPLETE: "Delivery Complete",
+      ADMIN_BROADCAST: "Admin Broadcast"
+    }
+  }
+};
+
+const translations: Record<Language, Record<string, unknown>> = {
+  ar: translationsAr,
+  en: translationsEn,
+};
+
+// Helper function to get nested value from object
+function getNestedValue(obj: Record<string, unknown>, path: string): string {
+  const keys = path.split('.');
+  let result: unknown = obj;
+  
+  for (const key of keys) {
+    if (result && typeof result === 'object' && key in result) {
+      result = (result as Record<string, unknown>)[key];
+    } else {
+      return path; // Return the key if not found
+    }
+  }
+  
+  return typeof result === 'string' ? result : path;
+}
+
+interface LanguageState {
+  language: Language;
+  setLanguage: (lang: Language) => void;
+  t: (key: string) => string;
+  dir: () => 'rtl' | 'ltr';
+}
+
+export const useLanguage = create<LanguageState>()(
+  persist(
+    (set, get) => ({
+      language: 'ar', // Default to Arabic for Egypt
+      setLanguage: (lang) => set({ language: lang }),
+      t: (key) => {
+        const { language } = get();
+        return getNestedValue(translations[language], key);
+      },
+      dir: () => {
+        const { language } = get();
+        return language === 'ar' ? 'rtl' : 'ltr';
+      },
+    }),
+    {
+      name: 'shoofly-language',
+    }
+  )
+);
+
+// Export translation function for use outside components
+export function t(key: string, lang: Language = 'ar'): string {
+  return getNestedValue(translations[lang], key);
+}

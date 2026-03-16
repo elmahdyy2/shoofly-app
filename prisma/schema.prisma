@@ -1,0 +1,262 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CLIENT
+  VENDOR
+  ADMIN
+}
+
+enum RequestStatus {
+  PENDING_ADMIN_REVISION
+  OPEN_FOR_BIDDING
+  BIDS_RECEIVED
+  OFFERS_FORWARDED
+  ORDER_PAID_PENDING_DELIVERY
+  CLOSED_SUCCESS
+  CLOSED_CANCELLED
+  REJECTED
+}
+
+enum BidStatus {
+  PENDING
+  SELECTED
+  REJECTED
+  ACCEPTED_BY_CLIENT
+  WITHDRAWN
+}
+
+enum TransactionType {
+  ESCROW_DEPOSIT
+  VENDOR_PAYOUT
+  ADMIN_COMMISSION
+  WITHDRAWAL
+  REFUND
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  password      String
+  name          String?
+  phone         String?
+  role          UserRole @default(CLIENT)
+  avatar        String?
+  
+  // Vendor specific fields
+  shopName      String?
+  shopDescription String?
+  businessLicense String?
+  rating        Float    @default(0)
+  totalReviews  Int      @default(0)
+  
+  // Location for geo-fencing (Vendor location)
+  latitude      Float?
+  longitude     Float?
+  address       String?
+  
+  // Wallet
+  walletBalance Float    @default(0)
+  
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  requests      Request[]       @relation("ClientRequests")
+  bids          Bid[]           @relation("VendorBids")
+  vendorCategories VendorCategory[] @relation("VendorCategories")
+  transactions  Transaction[]   @relation("UserTransactions")
+  notifications Notification[]  @relation("UserNotifications")
+  deliveredOrders Request[]     @relation("VendorDeliveries")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  icon        String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  requests    Request[]        @relation("CategoryRequests")
+  vendors     VendorCategory[] @relation("CategoryVendors")
+}
+
+// Many-to-many relation for Vendor categories
+model VendorCategory {
+  id         String   @id @default(cuid())
+  vendorId   String
+  categoryId String
+  createdAt  DateTime @default(now())
+  
+  vendor     User     @relation("VendorCategories", fields: [vendorId], references: [id], onDelete: Cascade)
+  category   Category @relation("CategoryVendors", fields: [categoryId], references: [id], onDelete: Cascade)
+  
+  @@unique([vendorId, categoryId])
+}
+
+model Request {
+  id                 String         @id @default(cuid())
+  requestNumber      String         @unique
+  
+  // Client info
+  clientId           String
+  client             User           @relation("ClientRequests", fields: [clientId], references: [id])
+  
+  // Request details
+  title              String?
+  description        String?
+  category           Category       @relation("CategoryRequests", fields: [categoryId], references: [id])
+  categoryId         String
+  
+  // Images (comma-separated URLs or JSON array)
+  images             String         // Main image URL
+  additionalImages   String?        // JSON array of additional image URLs
+  
+  // Location (Client's location at request time)
+  latitude           Float
+  longitude          Float
+  address            String?
+  
+  // Status tracking
+  status             RequestStatus  @default(PENDING_ADMIN_REVISION)
+  adminNotes         String?
+  
+  // Geo-fencing info
+  matchedVendorCount Int            @default(0)
+  searchRadius       Float          @default(5.0) // in km
+  
+  // Selected bid
+  selectedBidId      String?
+  
+  // QR Code for proof of delivery
+  deliveryQRCode     String?
+  deliveryVerifiedAt DateTime?
+  
+  // Pricing (after client acceptance)
+  finalPrice         Float?
+  vendorNetPrice     Float?
+  adminCommission    Float?
+  
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  
+  // Relations
+  bids               Bid[]          @relation("RequestBids")
+  deliveredBy        User?          @relation("VendorDeliveries", fields: [deliveredById], references: [id])
+  deliveredById      String?
+  transactions       Transaction[]  // Multiple transactions per request
+}
+
+model Bid {
+  id              String     @id @default(cuid())
+  bidNumber       String     @unique
+  
+  // Request and Vendor
+  requestId       String
+  request         Request    @relation("RequestBids", fields: [requestId], references: [id], onDelete: Cascade)
+  vendorId        String
+  vendor          User       @relation("VendorBids", fields: [vendorId], references: [id])
+  
+  // Bid details
+  images          String     // JSON array of image URLs
+  description     String?
+  netPrice        Float      // Vendor's asking price
+  
+  // Admin markup
+  adminMarkedUp   Boolean    @default(false)
+  markupPercent   Float      @default(5.0)
+  clientPrice     Float      // netPrice + markup
+  
+  // Vendor rating at time of bid
+  vendorRating    Float
+  
+  // Status
+  status          BidStatus  @default(PENDING)
+  adminNotes      String?
+  
+  // Timestamps
+  submittedAt     DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  withdrawnAt     DateTime?
+}
+
+model Transaction {
+  id              String            @id @default(cuid())
+  transactionNumber String          @unique
+  
+  // User involved
+  userId          String
+  user            User              @relation("UserTransactions", fields: [userId], references: [id])
+  
+  // Related request (if applicable)
+  requestId       String?
+  request         Request?          @relation(fields: [requestId], references: [id])
+  
+  // Transaction details
+  type            TransactionType
+  status          TransactionStatus @default(PENDING)
+  amount          Float
+  
+  // For escrow: who is the counterparty
+  fromUserId      String?
+  toUserId        String?
+  
+  // Payment info
+  paymentMethod   String?
+  paymentReference String?
+  
+  description     String?
+  
+  createdAt       DateTime          @default(now())
+  processedAt     DateTime?
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  
+  title       String
+  message     String
+  type        String   // NEW_REQUEST, NEW_BID, BID_ACCEPTED, PAYMENT_RECEIVED, etc.
+  
+  // Related entity
+  entityId    String?
+  entityType  String?  // REQUEST, BID, TRANSACTION
+  
+  isRead      Boolean  @default(false)
+  readAt      DateTime?
+  
+  createdAt   DateTime @default(now())
+}
+
+model PlatformSettings {
+  id                    String   @id @default(cuid())
+  defaultCommissionPercent Float  @default(5.0)
+  minVendorMatchCount   Int      @default(3)
+  initialSearchRadius   Float    @default(5.0) // km
+  maxSearchRadius       Float    @default(50.0) // km
+  radiusExpansionStep   Float    @default(5.0) // km
+  
+  updatedAt   DateTime @updatedAt
+}
