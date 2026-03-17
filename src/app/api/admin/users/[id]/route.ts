@@ -9,7 +9,7 @@ export async function GET(
   try {
     const { id } = await params;
     const cookieStore = await cookies();
-    const userId = cookieStore.get('userId')?.value;
+    const userId = cookieStore.get('shoofly_user_id')?.value;
 
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

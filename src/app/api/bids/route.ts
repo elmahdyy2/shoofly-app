@@ -146,6 +146,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Validate request is open for bidding
+    if (requestItem.status !== 'OPEN_FOR_BIDDING') {
+      return NextResponse.json(
+        { error: 'This request is not open for bidding' },
+        { status: 400 }
+      );
+    }
+
     // Check if vendor already bid on this request
     const existingBid = await db.bid.findFirst({
       where: { requestId, vendorId: userId },

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { TransactionType, TransactionStatus, RequestStatus, BidStatus } from '@prisma/client';
+import { notifyPaymentReceived, notifyOfferReceived } from '@/lib/fcm/service';
 
 // Generate unique transaction number
 function generateTransactionNumber(): string {
@@ -136,6 +137,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Check if client has enough balance
+    const paymentAmount = requestItem.finalPrice || acceptedBid.clientPrice;
+    
+    if (user.walletBalance < paymentAmount) {
+      return NextResponse.json(
+        { error: 'Insufficient wallet balance. Please top up your wallet.' },
+        { status: 400 }
+      );
+    }
+
+    // Deduct from client's wallet
+    await db.user.update({
+      where: { id: userId },
+      data: {
+        walletBalance: {
+          decrement: paymentAmount,
+        },
+      },
+    });
+
     // Create escrow transaction
     const transaction = await db.transaction.create({
       data: {
@@ -144,7 +165,7 @@ export async function POST(request: NextRequest) {
         requestId,
         type: TransactionType.ESCROW_DEPOSIT,
         status: TransactionStatus.COMPLETED,
-        amount: requestItem.finalPrice || acceptedBid.clientPrice,
+        amount: paymentAmount,
         fromUserId: userId,
         description: `Escrow deposit for request ${requestItem.requestNumber}`,
         processedAt: new Date(),
@@ -157,6 +178,9 @@ export async function POST(request: NextRequest) {
       data: {
         status: RequestStatus.ORDER_PAID_PENDING_DELIVERY,
         deliveredById: acceptedBid.vendorId,
+        finalPrice: paymentAmount,
+        vendorNetPrice: acceptedBid.netPrice,
+        adminCommission: paymentAmount - acceptedBid.netPrice,
       },
     });
 
@@ -178,6 +202,14 @@ export async function POST(request: NextRequest) {
         entityType: 'REQUEST',
       },
     });
+
+    // Send FCM push notification to vendor
+    try {
+      await notifyPaymentReceived(acceptedBid.vendorId, paymentAmount);
+    } catch (fcmError) {
+      console.error('FCM notification error:', fcmError);
+      // Don't fail the transaction if FCM fails
+    }
 
     return NextResponse.json({
       message: 'Payment processed successfully',

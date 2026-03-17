@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { RequestStatus } from '@prisma/client';
+import { notifyNewBid, notifyRequestDispatched } from '@/lib/fcm/service';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -134,6 +135,22 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     if (notifications.length > 0) {
       await db.notification.createMany({ data: notifications });
+    }
+
+    // Send FCM push notifications to matched vendors
+    for (const vendor of matchingVendors) {
+      try {
+        await notifyNewBid(vendor.id, requestItem.requestNumber);
+      } catch (fcmError) {
+        console.error('[FCM] Error notifying vendor:', vendor.id, fcmError);
+      }
+    }
+
+    // Notify client that their request has been dispatched
+    try {
+      await notifyRequestDispatched(requestItem.clientId, matchingVendors.length, requestItem.requestNumber);
+    } catch (fcmError) {
+      console.error('[FCM] Error notifying client:', fcmError);
     }
 
     return NextResponse.json({

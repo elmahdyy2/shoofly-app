@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { DeliveryStatus, BidStatus } from '@prisma/client';
+import { notifyDeliveryUpdate } from '@/lib/fcm/service';
 
 // Delivery status flow with titles and descriptions
 const DELIVERY_STEPS = [
@@ -245,6 +246,13 @@ export async function POST(request: NextRequest) {
           entityType: 'REQUEST'
         }
       });
+
+      // Send FCM push notification
+      try {
+        await notifyDeliveryUpdate(req.clientId, status, req.requestNumber);
+      } catch (fcmError) {
+        console.error('[FCM] Error notifying delivery update:', fcmError);
+      }
     }
 
     return NextResponse.json({
