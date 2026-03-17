@@ -35,6 +35,17 @@ enum BidStatus {
   WITHDRAWN
 }
 
+enum DeliveryStatus {
+  ORDER_PLACED
+  VENDOR_PREPARING
+  READY_FOR_PICKUP
+  OUT_FOR_DELIVERY
+  IN_TRANSIT
+  DELIVERED
+  FAILED_DELIVERY
+  RETURNED
+}
+
 enum TransactionType {
   ESCROW_DEPOSIT
   VENDOR_PAYOUT
@@ -84,6 +95,7 @@ model User {
   transactions  Transaction[]   @relation("UserTransactions")
   notifications Notification[]  @relation("UserNotifications")
   deliveredOrders Request[]     @relation("VendorDeliveries")
+  deliveryUpdates DeliveryTracking[] @relation("DeliveryUpdates")
 }
 
 model Category {
@@ -128,9 +140,8 @@ model Request {
   category           Category       @relation("CategoryRequests", fields: [categoryId], references: [id])
   categoryId         String
   
-  // Images (comma-separated URLs or JSON array)
-  images             String         // Main image URL
-  additionalImages   String?        // JSON array of additional image URLs
+  // Images (JSON array of image URLs) - supports multiple images
+  images             String         // JSON array of image URLs
   
   // Location (Client's location at request time)
   latitude           Float
@@ -157,6 +168,10 @@ model Request {
   vendorNetPrice     Float?
   adminCommission    Float?
   
+  // Delivery contact info
+  deliveryPhone      String?
+  deliveryNotes      String?
+  
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
   
@@ -165,6 +180,7 @@ model Request {
   deliveredBy        User?          @relation("VendorDeliveries", fields: [deliveredById], references: [id])
   deliveredById      String?
   transactions       Transaction[]  // Multiple transactions per request
+  deliveryTracking   DeliveryTracking[]
 }
 
 model Bid {
@@ -177,7 +193,7 @@ model Bid {
   vendorId        String
   vendor          User       @relation("VendorBids", fields: [vendorId], references: [id])
   
-  // Bid details
+  // Bid details - supports multiple images
   images          String     // JSON array of image URLs
   description     String?
   netPrice        Float      // Vendor's asking price
@@ -198,6 +214,29 @@ model Bid {
   submittedAt     DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
   withdrawnAt     DateTime?
+}
+
+// Delivery Tracking - Amazon-like tracking system
+model DeliveryTracking {
+  id              String         @id @default(cuid())
+  requestId       String
+  request         Request        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  
+  // Tracking details
+  status          DeliveryStatus @default(ORDER_PLACED)
+  title           String         // e.g., "Order Placed", "Out for Delivery"
+  description     String?        // Additional details
+  location        String?        // Current location
+  
+  // Timestamps
+  timestamp       DateTime       @default(now())
+  
+  // Who updated this status
+  updatedById     String?
+  updatedBy       User?          @relation("DeliveryUpdates", fields: [updatedById], references: [id])
+  
+  @@index([requestId])
+  @@index([status])
 }
 
 model Transaction {

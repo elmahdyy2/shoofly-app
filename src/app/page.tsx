@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuthStore, useUIStore, User, REQUEST_STATUS_COLORS } from '@/store';
 import { useLanguage } from '@/i18n/config';
 import { Header } from '@/components/shared/Header';
@@ -25,9 +25,45 @@ import {
   Truck, Wallet, BarChart3, AlertCircle, Bell, Settings, LogOut,
   FileText, Globe, ChevronLeft, ChevronRight, Search, Filter,
   Calendar, Phone, Mail, HomeIcon, Store, UserCircle, Moon, Sun,
-  Languages, CreditCard, Gift, Award, Target, Zap, Shield
+  Languages, CreditCard, Gift, Award, Target, Zap, Shield, PackageCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
+
+// Helper function to safely parse bid images
+function getBidImage(images: string): string {
+  if (!images) return '';
+  
+  // If it starts with '[' try to parse as JSON array
+  if (images.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(images);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed[0] : '';
+    } catch {
+      return images;
+    }
+  }
+  
+  // Otherwise return as-is (plain URL or data URL)
+  return images;
+}
+
+// Helper function to safely parse images from JSON
+function getRequestImages(images: string): string[] {
+  if (!images) return [];
+  
+  // If it starts with '[' try to parse as JSON array
+  if (images.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(images);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  
+  // Otherwise return as single-item array
+  return images ? [images] : [];
+}
 
 // Types
 interface Category {
@@ -1440,6 +1476,639 @@ function RequestDetailPage({ requestId, onBack, onRefresh }: RequestDetailPagePr
   );
 }
 
+// Delivery Tracking View Component - Amazon-like delivery tracking timeline
+interface TrackingStep {
+  id: string;
+  status: string;
+  labelEn: string;
+  labelAr: string;
+  icon: string;
+  timestamp?: string;
+  completed: boolean;
+  current: boolean;
+}
+
+interface DeliveryTrackingData {
+  requestId: string;
+  requestNumber: string;
+  title: string | null;
+  currentStatus: string;
+  steps: TrackingStep[];
+}
+
+function DeliveryTrackingView({ requestId, onBack }: { requestId: string; onBack: () => void }) {
+  const { t } = useLanguage();
+  const { language } = useLanguage();
+  const [tracking, setTracking] = useState<DeliveryTrackingData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`/api/delivery/tracking?requestId=${requestId}`)
+      .then(res => res.json())
+      .then(data => {
+        setTracking(data);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  }, [requestId]);
+
+  const icons: Record<string, React.ComponentType<{ className?: string }>> = {
+    Package: Package,
+    Store: Store,
+    PackageCheck: PackageCheck,
+    Truck: Truck,
+    MapPin: MapPin,
+    CheckCircle: CheckCircle,
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ChevronRight className="h-4 w-4" />
+          {language === 'ar' ? 'رجوع' : 'Back'}
+        </Button>
+        <div className="text-center py-12">{t('common.loading')}</div>
+      </div>
+    );
+  }
+
+  if (!tracking) {
+    return (
+      <div className="space-y-6">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ChevronRight className="h-4 w-4" />
+          {language === 'ar' ? 'رجوع' : 'Back'}
+        </Button>
+        <Card>
+          <CardContent className="py-12 text-center">
+            <Package className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+            <p className="text-muted-foreground">{language === 'ar' ? 'لا توجد بيانات تتبع متاحة' : 'No tracking data available'}</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header with back button */}
+      <div className="flex items-center gap-4">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ChevronRight className="h-4 w-4" />
+          {language === 'ar' ? 'رجوع' : 'Back'}
+        </Button>
+        <div>
+          <h2 className="text-2xl font-bold">{language === 'ar' ? 'تتبع التوصيل' : 'Track Delivery'}</h2>
+          <p className="text-sm text-muted-foreground">{tracking.requestNumber}</p>
+        </div>
+      </div>
+
+      {/* Request Info Card */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-orange-100 to-red-100 dark:from-orange-900 dark:to-red-900 flex items-center justify-center">
+              <Package className="h-6 w-6 text-orange-600" />
+            </div>
+            <div>
+              <p className="font-semibold">{tracking.title || tracking.requestNumber}</p>
+              <Badge className={`${REQUEST_STATUS_COLORS[tracking.currentStatus]} text-white mt-1`}>
+                {t(`request.status.${tracking.currentStatus}`)}
+              </Badge>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Timeline */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Truck className="h-5 w-5" />
+            {language === 'ar' ? 'حالة التوصيل' : 'Delivery Status'}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="relative">
+            {tracking.steps.map((step, index) => {
+              const IconComponent = icons[step.icon] || Package;
+              const isLast = index === tracking.steps.length - 1;
+              
+              return (
+                <div key={step.id} className="relative flex gap-4 pb-8">
+                  {/* Timeline line */}
+                  {!isLast && (
+                    <div 
+                      className={`absolute start-6 top-12 w-0.5 h-full ${
+                        step.completed ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'
+                      }`} 
+                    />
+                  )}
+                  
+                  {/* Icon container */}
+                  <div className="relative z-10 flex-shrink-0">
+                    <div 
+                      className={`h-12 w-12 rounded-full flex items-center justify-center transition-all duration-300 ${
+                        step.completed 
+                          ? 'bg-green-500 text-white shadow-lg shadow-green-200 dark:shadow-green-900' 
+                          : step.current 
+                            ? 'bg-orange-500 text-white shadow-lg shadow-orange-200 dark:shadow-orange-900 animate-pulse' 
+                            : 'bg-gray-100 dark:bg-gray-800 text-gray-400'
+                      }`}
+                    >
+                      {step.completed ? (
+                        <CheckCircle className="h-6 w-6" />
+                      ) : (
+                        <IconComponent className="h-6 w-6" />
+                      )}
+                    </div>
+                  </div>
+                  
+                  {/* Content */}
+                  <div className="flex-1 pt-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className={`font-medium ${
+                          step.completed ? 'text-green-700 dark:text-green-400' : 
+                          step.current ? 'text-orange-700 dark:text-orange-400' : 
+                          'text-gray-400'
+                        }`}>
+                          {language === 'ar' ? step.labelAr : step.labelEn}
+                        </p>
+                        {step.timestamp && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {new Date(step.timestamp).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US')}
+                          </p>
+                        )}
+                      </div>
+                      {step.current && (
+                        <Badge className="bg-orange-500 text-white animate-pulse">
+                          {language === 'ar' ? 'الحالية' : 'Current'}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// User Detail Page Component - For viewing vendor/client details
+interface UserDetailPageProps {
+  userId: string;
+  onBack: () => void;
+}
+
+function UserDetailPage({ userId, onBack }: UserDetailPageProps) {
+  const { t } = useLanguage();
+  const { language } = useLanguage();
+  const [user, setUser] = useState<Record<string, unknown> | null>(null);
+  const [statistics, setStatistics] = useState<Record<string, unknown>>({});
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchUserDetails();
+  }, [userId]);
+
+  const fetchUserDetails = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}`);
+      if (res.ok) {
+        const data = await res.json();
+        setUser(data.user);
+        setStatistics(data.statistics || {});
+      }
+    } catch (error) {
+      console.error('Failed to fetch user details:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ChevronRight className="h-4 w-4" />
+          {language === 'ar' ? 'رجوع' : 'Back'}
+        </Button>
+        <div className="text-center py-12">{t('common.loading')}</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="space-y-6">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ChevronRight className="h-4 w-4" />
+          {language === 'ar' ? 'رجوع' : 'Back'}
+        </Button>
+        <div className="text-center py-12 text-muted-foreground">
+          {language === 'ar' ? 'المستخدم غير موجود' : 'User not found'}
+        </div>
+      </div>
+    );
+  }
+
+  const isVendor = user.role === 'VENDOR';
+  const isClient = user.role === 'CLIENT';
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-4">
+        <div className="flex items-center gap-4">
+          <Button variant="ghost" size="sm" onClick={onBack}>
+            <ChevronRight className="h-4 w-4" />
+            {language === 'ar' ? 'رجوع' : 'Back'}
+          </Button>
+          <div className="flex items-center gap-3">
+            <div className={`h-14 w-14 rounded-full flex items-center justify-center text-white font-bold text-xl ${
+              isVendor ? 'bg-gradient-to-br from-green-500 to-emerald-600' :
+              isClient ? 'bg-gradient-to-br from-blue-500 to-purple-600' :
+              'bg-gradient-to-br from-orange-500 to-red-600'
+            }`}>
+              {(user.name as string)?.[0] || 'U'}
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold">{isVendor ? user.shopName : user.name}</h2>
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary">{user.role as string}</Badge>
+                {user.isActive ? (
+                  <Badge className="bg-green-100 text-green-800">{language === 'ar' ? 'نشط' : 'Active'}</Badge>
+                ) : (
+                  <Badge variant="destructive">{language === 'ar' ? 'غير نشط' : 'Inactive'}</Badge>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Statistics Cards */}
+      {isVendor && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-lg bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
+                  <FileText className="h-5 w-5 text-blue-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{statistics.totalBids as number || 0}</p>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'إجمالي العروض' : 'Total Bids'}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-lg bg-green-100 dark:bg-green-900 flex items-center justify-center">
+                  <Award className="h-5 w-5 text-green-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{statistics.wonBids as number || 0}</p>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'عروض رابحة' : 'Won Bids'}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-lg bg-orange-100 dark:bg-orange-900 flex items-center justify-center">
+                  <Wallet className="h-5 w-5 text-orange-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{(statistics.totalEarnings as number || 0).toFixed(0)}</p>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'الأرباح' : 'Earnings'} (جنيه)</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-lg bg-purple-100 dark:bg-purple-900 flex items-center justify-center">
+                  <TrendingUp className="h-5 w-5 text-purple-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{statistics.winRate as string || 0}%</p>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'معدل الفوز' : 'Win Rate'}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {isClient && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-lg bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
+                  <Package className="h-5 w-5 text-blue-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{statistics.totalRequests as number || 0}</p>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'الطلبات' : 'Requests'}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-lg bg-green-100 dark:bg-green-900 flex items-center justify-center">
+                  <CheckCircle className="h-5 w-5 text-green-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{statistics.completedRequests as number || 0}</p>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'مكتملة' : 'Completed'}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-lg bg-orange-100 dark:bg-orange-900 flex items-center justify-center">
+                  <CreditCard className="h-5 w-5 text-orange-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{(statistics.totalSpent as number || 0).toFixed(0)}</p>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'المصروفات' : 'Spent'} (جنيه)</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-lg bg-purple-100 dark:bg-purple-900 flex items-center justify-center">
+                  <Wallet className="h-5 w-5 text-purple-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{(user.walletBalance as number || 0).toFixed(0)}</p>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'المحفظة' : 'Wallet'}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left Column - User Info */}
+        <div className="space-y-6">
+          {/* Contact Information */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <UserCircle className="h-5 w-5" />
+                {language === 'ar' ? 'معلومات الاتصال' : 'Contact Information'}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center gap-3">
+                <Mail className="h-4 w-4 text-muted-foreground" />
+                <div>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'البريد الإلكتروني' : 'Email'}</p>
+                  <p className="text-sm">{user.email as string}</p>
+                </div>
+              </div>
+              {user.phone && (
+                <div className="flex items-center gap-3">
+                  <Phone className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">{language === 'ar' ? 'الهاتف' : 'Phone'}</p>
+                    <p className="text-sm">{user.phone as string}</p>
+                  </div>
+                </div>
+              )}
+              {user.address && (
+                <div className="flex items-center gap-3">
+                  <MapPin className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">{language === 'ar' ? 'العنوان' : 'Address'}</p>
+                    <p className="text-sm">{user.address as string}</p>
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center gap-3">
+                <Calendar className="h-4 w-4 text-muted-foreground" />
+                <div>
+                  <p className="text-xs text-muted-foreground">{language === 'ar' ? 'تاريخ التسجيل' : 'Joined'}</p>
+                  <p className="text-sm">{new Date(user.createdAt as string).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US')}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Vendor Specific Info */}
+          {isVendor && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Store className="h-5 w-5" />
+                  {language === 'ar' ? 'معلومات المحل' : 'Shop Information'}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <Star className="h-5 w-5 text-yellow-500 fill-yellow-500" />
+                  <span className="text-lg font-bold">{(user.rating as number)?.toFixed(1) || '0.0'}</span>
+                  <span className="text-sm text-muted-foreground">({user.totalReviews as number || 0} {language === 'ar' ? 'تقييم' : 'reviews'})</span>
+                </div>
+                {user.shopDescription && (
+                  <p className="text-sm text-muted-foreground">{user.shopDescription as string}</p>
+                )}
+                {(user.vendorCategories as Array<{ category: { name: string } }>)?.length > 0 && (
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-2">{language === 'ar' ? 'الفئات' : 'Categories'}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {(user.vendorCategories as Array<{ category: { name: string } }>).map((vc, i) => (
+                        <Badge key={i} variant="outline">{vc.category.name}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Wallet Balance */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Wallet className="h-5 w-5" />
+                {language === 'ar' ? 'المحفظة' : 'Wallet'}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-center py-4 bg-gradient-to-r from-orange-500 to-red-600 rounded-lg text-white">
+                <p className="text-sm opacity-80">{language === 'ar' ? 'الرصيد الحالي' : 'Current Balance'}</p>
+                <p className="text-3xl font-bold">{(user.walletBalance as number || 0).toFixed(2)} {t('common.currency')}</p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right Column - Transactions & Activity */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Transactions */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <CreditCard className="h-5 w-5" />
+                {language === 'ar' ? 'المعاملات' : 'Transactions'} ({((user.transactions as Array<unknown>) || []).length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {((user.transactions as Array<Record<string, unknown>>) || []).length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  {language === 'ar' ? 'لا توجد معاملات' : 'No transactions'}
+                </div>
+              ) : (
+                <ScrollArea className="h-80">
+                  <div className="space-y-3 pr-4">
+                    {(user.transactions as Array<Record<string, unknown>>).map((txn) => (
+                      <div key={txn.id as string} className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                        <div className="flex items-center gap-3">
+                          <div className={`h-10 w-10 rounded-full flex items-center justify-center ${
+                            (txn.type as string)?.includes('PAYOUT') ? 'bg-green-100 dark:bg-green-900' :
+                            (txn.type as string)?.includes('COMMISSION') ? 'bg-orange-100 dark:bg-orange-900' :
+                            'bg-blue-100 dark:bg-blue-900'
+                          }`}>
+                            {(txn.type as string)?.includes('PAYOUT') ? (
+                              <CheckCircle className="h-5 w-5 text-green-600" />
+                            ) : (txn.type as string)?.includes('COMMISSION') ? (
+                              <TrendingUp className="h-5 w-5 text-orange-600" />
+                            ) : (
+                              <CreditCard className="h-5 w-5 text-blue-600" />
+                            )}
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm">{(txn.type as string)?.replace(/_/g, ' ')}</p>
+                            <p className="text-xs text-muted-foreground">{txn.transactionNumber as string}</p>
+                          </div>
+                        </div>
+                        <div className="text-end">
+                          <p className={`font-bold ${
+                            (txn.type as string)?.includes('PAYOUT') ? 'text-green-600' :
+                            (txn.type as string)?.includes('COMMISSION') ? 'text-orange-600' :
+                            'text-blue-600'
+                          }`}>
+                            {(txn.amount as number)?.toFixed(2)}
+                          </p>
+                          <Badge variant="outline" className="text-xs">{txn.status as string}</Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Bids (for Vendor) */}
+          {isVendor && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <FileText className="h-5 w-5" />
+                  {language === 'ar' ? 'العروض المقدمة' : 'Submitted Bids'} ({((user.bidsAsVendor as Array<unknown>) || []).length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {((user.bidsAsVendor as Array<Record<string, unknown>>) || []).length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    {language === 'ar' ? 'لا توجد عروض' : 'No bids'}
+                  </div>
+                ) : (
+                  <ScrollArea className="h-64">
+                    <div className="space-y-3 pr-4">
+                      {(user.bidsAsVendor as Array<Record<string, unknown>>).map((bid) => (
+                        <div key={bid.id as string} className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                          <div>
+                            <p className="font-medium text-sm">{(bid.request as Record<string, unknown>)?.title as string || (bid.request as Record<string, unknown>)?.requestNumber as string}</p>
+                            <p className="text-xs text-muted-foreground">{bid.bidNumber as string}</p>
+                          </div>
+                          <div className="text-end">
+                            <p className="font-bold">{(bid.netPrice as number)?.toFixed(2)} {t('common.currency')}</p>
+                            <Badge className={`${bid.status === 'ACCEPTED_BY_CLIENT' ? 'bg-green-500' : bid.status === 'REJECTED' ? 'bg-red-500' : ''} text-white text-xs`}>
+                              {bid.status as string}
+                            </Badge>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Requests (for Client) */}
+          {isClient && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Package className="h-5 w-5" />
+                  {language === 'ar' ? 'الطلبات' : 'Requests'} ({((user.requestsAsClient as Array<unknown>) || []).length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {((user.requestsAsClient as Array<Record<string, unknown>>) || []).length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    {language === 'ar' ? 'لا توجد طلبات' : 'No requests'}
+                  </div>
+                ) : (
+                  <ScrollArea className="h-64">
+                    <div className="space-y-3 pr-4">
+                      {(user.requestsAsClient as Array<Record<string, unknown>>).map((req) => (
+                        <div key={req.id as string} className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                          <div className="flex items-center gap-3">
+                            <div className="w-12 h-12 rounded overflow-hidden">
+                              <img src={req.images as string} alt="" className="w-full h-full object-cover" />
+                            </div>
+                            <div>
+                              <p className="font-medium text-sm">{req.title as string || req.requestNumber as string}</p>
+                              <p className="text-xs text-muted-foreground">{(req.category as Record<string, unknown>)?.name as string}</p>
+                            </div>
+                          </div>
+                          <div className="text-end">
+                            {req.finalPrice && (
+                              <p className="font-bold">{(req.finalPrice as number)?.toFixed(2)} {t('common.currency')}</p>
+                            )}
+                            <Badge className={`${REQUEST_STATUS_COLORS[req.status as string]} text-white text-xs`}>
+                              {t(`request.status.${req.status as string}`)}
+                            </Badge>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Placeholder components for enhanced dashboards - will be implemented in part 2
 function ClientDashboard() {
   const { user } = useAuthStore();
@@ -1451,8 +2120,24 @@ function ClientDashboard() {
   const [newRequestOpen, setNewRequestOpen] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [requestImage, setRequestImage] = useState('');
+  const [requestImages, setRequestImages] = useState<string[]>([]);
   const [clientLocation, setClientLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [trackingRequestId, setTrackingRequestId] = useState<string | null>(null);
+
+  // Helper functions for managing multiple images
+  const addImage = () => {
+    setRequestImages([...requestImages, '']);
+  };
+
+  const removeImage = (index: number) => {
+    setRequestImages(requestImages.filter((_, i) => i !== index));
+  };
+
+  const updateImage = (index: number, value: string) => {
+    const newImages = [...requestImages];
+    newImages[index] = value;
+    setRequestImages(newImages);
+  };
 
   useEffect(() => {
     if (navigator.geolocation) {
@@ -1485,7 +2170,8 @@ function ClientDashboard() {
 
   const handleCreateRequest = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!clientLocation || !selectedCategory || !requestImage) {
+    const filteredImages = requestImages.filter(Boolean);
+    if (!clientLocation || !selectedCategory || filteredImages.length === 0) {
       toast.error(t('common.error'));
       return;
     }
@@ -1499,7 +2185,7 @@ function ClientDashboard() {
           title: formData.get('title'),
           description: formData.get('description'),
           categoryId: selectedCategory,
-          images: requestImage,
+          images: filteredImages,
           latitude: clientLocation.lat,
           longitude: clientLocation.lng,
         }),
@@ -1509,6 +2195,7 @@ function ClientDashboard() {
       
       toast.success(t('client.requestSubmitted'));
       setNewRequestOpen(false);
+      setRequestImages([]);
       fetchRequests();
     } catch (error) {
       toast.error(t('common.error'));
@@ -1567,12 +2254,25 @@ function ClientDashboard() {
     completed: requests.filter(r => r.status === 'CLOSED_SUCCESS').length,
   };
 
+  // Show tracking view if tracking is active
+  if (trackingRequestId) {
+    return (
+      <DeliveryTrackingView 
+        requestId={trackingRequestId} 
+        onBack={() => setTrackingRequestId(null)} 
+      />
+    );
+  }
+
   if (activeTab === 'requests') {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <h2 className="text-2xl font-bold">{t('client.myRequests')}</h2>
-          <Dialog open={newRequestOpen} onOpenChange={setNewRequestOpen}>
+          <Dialog open={newRequestOpen} onOpenChange={(open) => {
+                setNewRequestOpen(open);
+                if (open) setRequestImages(['']);
+              }}>
             <DialogTrigger asChild>
               <Button className="bg-gradient-to-r from-orange-500 to-red-600">
                 <Plus className="h-4 w-4 me-2" /> {t('client.newRequest')}
@@ -1587,13 +2287,41 @@ function ClientDashboard() {
               </DialogHeader>
               <form onSubmit={handleCreateRequest} className="space-y-4">
                 <div className="space-y-2">
-                  <Label>{t('client.uploadImage')}</Label>
-                  <Input 
-                    placeholder={t('client.uploadImagePlaceholder')} 
-                    value={requestImage}
-                    onChange={(e) => setRequestImage(e.target.value)}
-                    required
-                  />
+                  <div className="flex items-center justify-between">
+                    <Label>{t('client.uploadImage')}</Label>
+                    <Button type="button" variant="outline" size="sm" onClick={addImage}>
+                      <Plus className="h-4 w-4 me-1" /> {language === 'ar' ? 'إضافة صورة' : 'Add Image'}
+                    </Button>
+                  </div>
+                  <div className="space-y-2">
+                    {requestImages.map((img, index) => (
+                      <div key={index} className="flex gap-2">
+                        <Input 
+                          placeholder={t('client.uploadImagePlaceholder')} 
+                          value={img}
+                          onChange={(e) => updateImage(index, e.target.value)}
+                          required={index === 0}
+                          className="flex-1"
+                        />
+                        {requestImages.length > 1 && (
+                          <Button 
+                            type="button" 
+                            variant="ghost" 
+                            size="icon"
+                            onClick={() => removeImage(index)}
+                            className="text-red-500 hover:text-red-600 hover:bg-red-50"
+                          >
+                            <XCircle className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {requestImages.length === 0 && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setRequestImages([''])} className="w-full">
+                      <Plus className="h-4 w-4 me-1" /> {language === 'ar' ? 'إضافة صورة' : 'Add Image'}
+                    </Button>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="title">{t('client.requestTitle')}</Label>
@@ -1672,7 +2400,7 @@ function ClientDashboard() {
                 <CardContent className="p-4">
                   <div className="flex gap-4">
                     <div className="w-24 h-24 md:w-32 md:h-32 rounded-lg overflow-hidden bg-muted flex-shrink-0">
-                      <img src={req.images} alt="" className="w-full h-full object-cover" />
+                      <img src={getRequestImages(req.images)[0] || ''} alt="" className="w-full h-full object-cover" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2 flex-wrap">
@@ -1714,7 +2442,7 @@ function ClientDashboard() {
                           <div key={bid.id} className="p-3 rounded-lg bg-muted/50 border">
                             <div className="flex items-start gap-3">
                               <div className="w-16 h-16 rounded overflow-hidden flex-shrink-0">
-                                <img src={JSON.parse(bid.images)[0]} alt="" className="w-full h-full object-cover" />
+                                <img src={getBidImage(bid.images)} alt="" className="w-full h-full object-cover" />
                               </div>
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-1">
@@ -1749,22 +2477,50 @@ function ClientDashboard() {
                     </div>
                   )}
 
-                  {/* Delivery QR Code */}
+                  {/* Delivery QR Code and Tracking */}
                   {req.status === 'ORDER_PAID_PENDING_DELIVERY' && req.deliveryQRCode && (
                     <div className="mt-4 pt-4 border-t">
                       <Alert className="bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800">
                         <Truck className="h-4 w-4 text-blue-600" />
-                        <AlertDescription className="flex items-center justify-between">
+                        <AlertDescription className="flex items-center justify-between flex-wrap gap-2">
                           <span className="text-blue-700 dark:text-blue-400">{t('client.orderInDelivery')}</span>
-                          <Button 
-                            size="sm" 
-                            variant="outline"
-                            onClick={() => handleConfirmDelivery(req.deliveryQRCode!)}
-                          >
-                            <QrCode className="h-4 w-4 me-2" /> {t('client.confirmDelivery')}
-                          </Button>
+                          <div className="flex gap-2">
+                            <Button 
+                              size="sm" 
+                              variant="outline"
+                              onClick={() => setTrackingRequestId(req.id)}
+                            >
+                              <MapPin className="h-4 w-4 me-2" /> {language === 'ar' ? 'تتبع التوصيل' : 'Track Delivery'}
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="outline"
+                              onClick={() => handleConfirmDelivery(req.deliveryQRCode!)}
+                            >
+                              <QrCode className="h-4 w-4 me-2" /> {t('client.confirmDelivery')}
+                            </Button>
+                          </div>
                         </AlertDescription>
                       </Alert>
+                    </div>
+                  )}
+
+                  {/* Track Delivery for completed orders */}
+                  {req.status === 'CLOSED_SUCCESS' && (
+                    <div className="mt-4 pt-4 border-t">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-green-600">
+                          <CheckCircle className="h-4 w-4" />
+                          <span className="text-sm font-medium">{language === 'ar' ? 'تم التسليم بنجاح' : 'Delivered Successfully'}</span>
+                        </div>
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          onClick={() => setTrackingRequestId(req.id)}
+                        >
+                          <MapPin className="h-4 w-4 me-2" /> {language === 'ar' ? 'تتبع التوصيل' : 'Track Delivery'}
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </CardContent>
@@ -1895,7 +2651,7 @@ function ClientDashboard() {
                 <div key={req.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
                   <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded overflow-hidden">
-                      <img src={req.images} alt="" className="w-full h-full object-cover" />
+                      <img src={getRequestImages(req.images)[0] || ''} alt="" className="w-full h-full object-cover" />
                     </div>
                     <div>
                       <p className="font-medium">{req.title || req.requestNumber}</p>
@@ -1925,7 +2681,11 @@ function VendorDashboard() {
   const [loading, setLoading] = useState(true);
   const [bidDialogOpen, setBidDialogOpen] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<RequestItem | null>(null);
-  const [bidImages, setBidImages] = useState('');
+  const [bidImages, setBidImages] = useState<string[]>([]);
+
+  const addBidImage = () => { setBidImages([...bidImages, '']) };
+  const removeBidImage = (index: number) => { setBidImages(bidImages.filter((_, i) => i !== index)) };
+  const updateBidImage = (index: number, value: string) => { const newImages = [...bidImages]; newImages[index] = value; setBidImages(newImages); };
 
   useEffect(() => {
     fetchData();
@@ -1951,7 +2711,8 @@ function VendorDashboard() {
 
   const handleSubmitBid = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!selectedRequest || !bidImages) {
+    const filteredImages = bidImages.filter(Boolean);
+    if (!selectedRequest || filteredImages.length === 0) {
       toast.error(t('common.error'));
       return;
     }
@@ -1963,7 +2724,7 @@ function VendorDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           requestId: selectedRequest.id,
-          images: bidImages,
+          images: filteredImages,
           description: formData.get('description'),
           netPrice: formData.get('netPrice'),
         }),
@@ -1974,7 +2735,7 @@ function VendorDashboard() {
       toast.success(t('vendor.bidSubmitted'));
       setBidDialogOpen(false);
       setSelectedRequest(null);
-      setBidImages('');
+      setBidImages([]);
       fetchData();
     } catch (error) {
       toast.error(t('common.error'));
@@ -2046,6 +2807,7 @@ function VendorDashboard() {
                         className="mt-3 bg-gradient-to-r from-orange-500 to-red-600"
                         onClick={() => {
                           setSelectedRequest(req);
+                          setBidImages(['']);
                           setBidDialogOpen(true);
                         }}
                       >
@@ -2070,13 +2832,30 @@ function VendorDashboard() {
             </DialogHeader>
             <form onSubmit={handleSubmitBid} className="space-y-4">
               <div className="space-y-2">
-                <Label>{t('vendor.yourProductImage')}</Label>
-                <Input 
-                  placeholder="https://example.com/your-product.jpg"
-                  value={bidImages}
-                  onChange={(e) => setBidImages(e.target.value)}
-                  required
-                />
+                <div className="flex items-center justify-between">
+                  <Label>{t('vendor.yourProductImage')}</Label>
+                  <Button type="button" variant="outline" size="sm" onClick={addBidImage}>
+                    + {language === 'ar' ? 'إضافة صورة' : 'Add Image'}
+                  </Button>
+                </div>
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {bidImages.map((image, index) => (
+                    <div key={index} className="flex gap-2">
+                      <Input 
+                        placeholder="https://example.com/your-product.jpg"
+                        value={image}
+                        onChange={(e) => updateBidImage(index, e.target.value)}
+                        required={index === 0}
+                        className="flex-1"
+                      />
+                      {bidImages.length > 1 && (
+                        <Button type="button" variant="ghost" size="icon" onClick={() => removeBidImage(index)}>
+                          ×
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="description">{language === 'ar' ? 'الوصف' : 'Description'}</Label>
@@ -2127,7 +2906,7 @@ function VendorDashboard() {
                 <CardContent className="p-4">
                   <div className="flex gap-4">
                     <div className="w-20 h-20 rounded-lg overflow-hidden bg-muted flex-shrink-0">
-                      <img src={JSON.parse(bid.images)[0]} alt="" className="w-full h-full object-cover" />
+                      <img src={getBidImage(bid.images)} alt="" className="w-full h-full object-cover" />
                     </div>
                     <div className="flex-1">
                       <div className="flex items-start justify-between flex-wrap gap-2">
@@ -2308,6 +3087,7 @@ function AdminDashboard() {
   const [selectedRequestForBids, setSelectedRequestForBids] = useState<RequestItem | null>(null);
   const [selectedBidsToForward, setSelectedBidsToForward] = useState<string[]>([]);
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
@@ -2319,7 +3099,16 @@ function AdminDashboard() {
       const statsData = await statsRes.json();
       const reqData = await reqRes.json();
 
-      setStats(statsData.stats);
+      setStats(statsData.stats || {
+        totalClients: 0,
+        totalVendors: 0,
+        totalRequests: 0,
+        pendingRequests: 0,
+        openForBiddingRequests: 0,
+        inDeliveryRequests: 0,
+        completedRequests: 0,
+        totalRevenue: 0,
+      });
       setRequests(reqData.requests || []);
     } catch (error) {
       console.error('Failed to fetch data:', error);
@@ -2359,6 +3148,16 @@ function AdminDashboard() {
         requestId={selectedRequestId} 
         onBack={() => setSelectedRequestId(null)}
         onRefresh={fetchData}
+      />
+    );
+  }
+
+  // If a user is selected, show the user detail page
+  if (selectedUserId) {
+    return (
+      <UserDetailPage 
+        userId={selectedUserId} 
+        onBack={() => setSelectedUserId(null)}
       />
     );
   }
@@ -2565,7 +3364,7 @@ function AdminDashboard() {
                     <CardContent className="p-4">
                       <div className="flex gap-4">
                         <div className="w-20 h-20 rounded overflow-hidden bg-muted flex-shrink-0">
-                          <img src={JSON.parse(bid.images)[0]} alt="" className="w-full h-full object-cover" />
+                          <img src={getBidImage(bid.images)} alt="" className="w-full h-full object-cover" />
                         </div>
                         <div className="flex-1">
                           <div className="flex items-center justify-between">
@@ -2640,15 +3439,23 @@ function AdminDashboard() {
 
         <div className="grid gap-4">
           {users.map((u) => (
-            <Card key={u.id} className="hover:shadow-md transition-shadow">
+            <Card 
+              key={u.id} 
+              className="hover:shadow-md transition-shadow cursor-pointer"
+              onClick={() => setSelectedUserId(u.id)}
+            >
               <CardContent className="p-4">
                 <div className="flex items-center justify-between flex-wrap gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="h-12 w-12 rounded-full bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center text-white font-bold">
+                    <div className={`h-12 w-12 rounded-full flex items-center justify-center text-white font-bold ${
+                      u.role === 'VENDOR' ? 'bg-gradient-to-br from-green-500 to-emerald-600' :
+                      u.role === 'CLIENT' ? 'bg-gradient-to-br from-blue-500 to-purple-600' :
+                      'bg-gradient-to-br from-orange-500 to-red-600'
+                    }`}>
                       {u.name?.[0] || 'U'}
                     </div>
                     <div>
-                      <p className="font-semibold">{u.name}</p>
+                      <p className="font-semibold">{u.role === 'VENDOR' ? u.shopName : u.name}</p>
                       <p className="text-sm text-muted-foreground">{u.email}</p>
                     </div>
                     <Badge variant={u.role === 'ADMIN' ? 'destructive' : u.role === 'VENDOR' ? 'default' : 'secondary'}>
@@ -2665,6 +3472,9 @@ function AdminDashboard() {
                     <Badge variant={u.isActive ? 'default' : 'destructive'}>
                       {u.isActive ? t('common.active') : t('common.inactive')}
                     </Badge>
+                    <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setSelectedUserId(u.id); }}>
+                      <Eye className="h-4 w-4" />
+                    </Button>
                   </div>
                 </div>
               </CardContent>

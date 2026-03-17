@@ -181,12 +181,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Handle images - can be string or array
-    let imagesStr = '';
+    // Handle images - support multiple images as JSON array
+    let imagesStr = '[]';
     if (Array.isArray(images)) {
-      imagesStr = images[0] || '';
-    } else if (typeof images === 'string') {
-      imagesStr = images;
+      imagesStr = JSON.stringify(images.filter(Boolean));
+    } else if (typeof images === 'string' && images) {
+      imagesStr = JSON.stringify([images]);
     }
 
     // Create request
@@ -202,6 +202,8 @@ export async function POST(request: NextRequest) {
         longitude: parseFloat(longitude),
         address,
         status: RequestStatus.PENDING_ADMIN_REVISION,
+        deliveryPhone: body.deliveryPhone,
+        deliveryNotes: body.deliveryNotes,
       },
       include: {
         category: true,

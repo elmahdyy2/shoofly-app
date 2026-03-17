@@ -32,8 +32,15 @@ export async function POST(request: Request) {
 
     const slug = name.toLowerCase().replace(/\s+/g, '-');
 
-    const category = await db.category.create({
-      data: {
+    // Use upsert to handle duplicates gracefully
+    const category = await db.category.upsert({
+      where: { slug },
+      update: {
+        name,
+        description,
+        icon,
+      },
+      create: {
         name,
         slug,
         description,

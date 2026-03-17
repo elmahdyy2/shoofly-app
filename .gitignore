@@ -49,3 +49,23 @@ prompt
 server.log
 # Skills directory
 /skills/
+
+# Database
+*.db
+*.db-journal
+db/
+
+# Logs
+*.log
+mini-services/*.log
+
+# Scripts (development only)
+scripts/
+
+# Worklog
+worklog.md
+
+# Simulation files
+*.sh
+simulate*
+run-simulation.sh

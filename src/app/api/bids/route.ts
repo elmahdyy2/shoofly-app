@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { BidStatus } from '@prisma/client';
 
 // Generate unique bid number
 function generateBidNumber(): string {
@@ -127,12 +126,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Handle images - can be string or array
-    let imagesStr = '';
+    // Handle images - support multiple images as JSON array
+    let imagesStr = '[]';
     if (Array.isArray(images)) {
-      imagesStr = JSON.stringify(images);
-    } else if (typeof images === 'string') {
-      imagesStr = images;
+      imagesStr = JSON.stringify(images.filter(Boolean));
+    } else if (typeof images === 'string' && images) {
+      imagesStr = JSON.stringify([images]);
     }
 
     // Check if request exists and is open for bidding
@@ -177,7 +176,7 @@ export async function POST(request: NextRequest) {
         markupPercent: settings.defaultCommissionPercent,
         clientPrice: parseFloat(netPrice) * (1 + settings.defaultCommissionPercent / 100),
         vendorRating: user.rating,
-        status: BidStatus.PENDING,
+        status: 'PENDING',
       },
       include: {
         request: true,
@@ -201,17 +200,24 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Notify admin about new bid
-    await db.notification.create({
-      data: {
-        userId: 'admin', // This should be the actual admin user ID
-        title: 'New Bid Received',
-        message: `New bid received for request ${requestItem.requestNumber}`,
-        type: 'NEW_BID',
-        entityId: bid.id,
-        entityType: 'BID',
-      },
+    // Get admin user for notification
+    const adminUser = await db.user.findFirst({
+      where: { role: 'ADMIN' },
     });
+
+    // Notify admin about new bid
+    if (adminUser) {
+      await db.notification.create({
+        data: {
+          userId: adminUser.id,
+          title: 'New Bid Received',
+          message: `New bid received for request ${requestItem.requestNumber}`,
+          type: 'NEW_BID',
+          entityId: bid.id,
+          entityType: 'BID',
+        },
+      });
+    }
 
     return NextResponse.json({
       message: 'Bid submitted successfully',
